@@ -4,6 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Пуш-уведомления</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="./icon-192.png">
+  <link rel="apple-touch-icon" href="./icon-180.png">
+  <meta name="theme-color" content="#1a56c4">
   <style>
     body { font: 16px/1.5 system-ui, sans-serif; max-width: 640px; margin: 40px auto; padding: 0 16px; color: #1d2433; background: #f5f6f8; }
     section { background: #fff; border: 1px solid #dde1e8; border-radius: 10px; padding: 16px 20px; margin: 16px 0; }
@@ -135,7 +139,9 @@
       $('logout').onclick = () => signOut(auth).catch((e) => fail('Ошибка выхода', e));
 
       if (!(await isSupported())) {
-        status('Этот браузер не поддерживает уведомления. Откройте сайт по HTTPS в Chrome или Edge.');
+        status(/iPhone|iPad/.test(navigator.userAgent)
+          ? 'На iPhone уведомления работают только с экрана «Домой»: Поделиться → На экран «Домой», затем откройте сайт с иконки.'
+          : 'Этот браузер не поддерживает уведомления. Откройте сайт по HTTPS в Chrome или Edge.');
         return;
       }
       messaging = getMessaging(app);
