@@ -1,15 +1,15 @@
-// ЕДИНСТВЕННЫЙ файл, который нужно изменить: вставьте данные своего проекта Firebase.
-// Его читают и страница (index.html), и service worker (firebase-messaging-sw.js).
+// Настройки проекта Firebase.
+// Их читают и страница (index.html), и service worker (firebase-messaging-sw.js).
 
 // Firebase Console → Настройки проекта → Общие → Ваши приложения → Web-приложение
 self.firebaseConfig = {
-  apiKey: "ВАШ_API_KEY",
-  authDomain: "ВАШ_ПРОЕКТ.firebaseapp.com",
-  databaseURL: "https://ВАШ_ПРОЕКТ-default-rtdb.firebaseio.com",
-  projectId: "ВАШ_ПРОЕКТ",
-  storageBucket: "ВАШ_ПРОЕКТ.firebasestorage.app",
+  apiKey: "AIzaSyAUcH6yQjpYHDxyVT3--pVtMHcf7snj0hw",
+  authDomain: "woow-764a0.firebaseapp.com",
+  databaseURL: "https://woow-764a0-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "woow-764a0",
+  storageBucket: "woow-764a0.firebasestorage.app",
   messagingSenderId: "232948770833",
-  appId: "ВАШ_APP_ID"
+  appId: "1:232948770833:web:a7b95739f13e3a52c2a9b0"
 };
 
 // Firebase Console → Настройки проекта → Cloud Messaging → Web Push certificates → Key pair
