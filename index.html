@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Пуш-уведомления</title>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; max-width: 640px; margin: 40px auto; padding: 0 16px; color: #1d2433; background: #f5f6f8; }
+    section { background: #fff; border: 1px solid #dde1e8; border-radius: 10px; padding: 16px 20px; margin: 16px 0; }
+    h1 { font-size: 26px; }
+    h2 { font-size: 18px; margin: 0 0 8px; }
+    button { font: inherit; padding: 8px 16px; border: 0; border-radius: 8px; background: #1a56c4; color: #fff; cursor: pointer; }
+    button:disabled { background: #9aa5b8; cursor: default; }
+    textarea { width: 100%; box-sizing: border-box; height: 110px; font: 13px/1.4 monospace; margin-bottom: 8px; }
+    #status { font-weight: 600; }
+    [hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <h1>Пуш-уведомления</h1>
+  <p id="status" role="status">Загрузка…</p>
+
+  <section>
+    <h2>1. Вход через Google</h2>
+    <p id="user">Вы не вошли</p>
+    <button id="login" disabled>Войти через Google</button>
+    <button id="logout" hidden>Выйти</button>
+  </section>
+
+  <section>
+    <h2>2. Токен устройства</h2>
+    <p>Разрешите уведомления, чтобы получить уникальный токен этого браузера.</p>
+    <button id="enable" disabled>Включить уведомления</button>
+    <div id="tokenBox" hidden>
+      <p><label for="token">FCM-токен:</label></p>
+      <textarea id="token" readonly></textarea>
+      <button id="copy">Скопировать токен</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>3. Полученные сообщения</h2>
+    <ul id="messages"></ul>
+  </section>
+
+  <script src="./firebase-config.js"></script>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/12.11.0/firebase-app.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.11.0/firebase-auth.js";
+    import { getDatabase, ref, set } from "https://www.gstatic.com/firebasejs/12.11.0/firebase-database.js";
+    import { getMessaging, getToken, onMessage, isSupported } from "https://www.gstatic.com/firebasejs/12.11.0/firebase-messaging.js";
+
+    const $ = (id) => document.getElementById(id);
+    const status = (text) => { $('status').textContent = text; };
+    const fail = (what, error) => {
+      console.error(what, error);
+      status(`${what}: ${error.code || error.message}`);
+    };
+
+    let auth, database, messaging, registration;
+    let user = null;
+    let currentToken = null;
+
+    // Сохраняем токен в Realtime Database: fcm_tokens/<uid пользователя>
+    async function saveToken() {
+      if (!currentToken || !user) return;
+      try {
+        await set(ref(database, 'fcm_tokens/' + user.uid), {
+          token: currentToken,
+          email: user.email,
+          updatedAt: new Date().toISOString()
+        });
+        status('Токен получен и сохранён в базе');
+      } catch (error) {
+        fail('Токен получен, но не сохранён в базе', error);
+      }
+    }
+
+    async function enableNotifications() {
+      $('enable').disabled = true;
+      try {
+        const permission = await Notification.requestPermission();
+        if (permission !== 'granted') {
+          status('Уведомления не разрешены. Измените это в настройках сайта в браузере.');
+          return;
+        }
+        await navigator.serviceWorker.register('./firebase-messaging-sw.js');
+        registration = await navigator.serviceWorker.ready;
+
+        currentToken = await getToken(messaging, {
+          vapidKey: self.vapidKey,
+          serviceWorkerRegistration: registration
+        });
+        console.log('Токен устройства:', currentToken);
+        $('token').value = currentToken;
+        $('tokenBox').hidden = false;
+        status(user ? 'Токен получен' : 'Токен получен. Войдите через Google, чтобы сохранить его в базе.');
+        await saveToken();
+      } catch (error) {
+        fail('Не удалось получить токен', error);
+      } finally {
+        $('enable').disabled = false;
+      }
+    }
+
+    function showMessage(payload) {
+      console.log('Сообщение:', payload);
+      const title = payload.notification?.title || payload.data?.title || 'Новое уведомление';
+      const body = payload.notification?.body || payload.data?.body || '';
+      const item = document.createElement('li');
+      item.textContent = `${new Date().toLocaleTimeString('ru-RU')} ${title}: ${body}`;
+      $('messages').prepend(item);
+      // Пока вкладка открыта, браузер сам уведомление не показывает
+      registration?.showNotification(title, { body });
+    }
+
+    async function start() {
+      if (/ВАШ/.test(JSON.stringify(self.firebaseConfig) + self.vapidKey)) {
+        status('Заполните firebase-config.js данными своего проекта Firebase');
+        return;
+      }
+      const app = initializeApp(self.firebaseConfig);
+      auth = getAuth(app);
+      database = getDatabase(app);
+
+      onAuthStateChanged(auth, (current) => {
+        user = current;
+        $('user').textContent = user ? `Вы вошли: ${user.email}` : 'Вы не вошли';
+        $('login').hidden = !!user;
+        $('logout').hidden = !user;
+        saveToken();
+      });
+      $('login').disabled = false;
+      $('login').onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).catch((e) => fail('Ошибка входа', e));
+      $('logout').onclick = () => signOut(auth).catch((e) => fail('Ошибка выхода', e));
+
+      if (!(await isSupported())) {
+        status('Этот браузер не поддерживает уведомления. Откройте сайт по HTTPS в Chrome или Edge.');
+        return;
+      }
+      messaging = getMessaging(app);
+      onMessage(messaging, showMessage);
+      $('enable').disabled = false;
+      $('enable').onclick = enableNotifications;
+      $('copy').onclick = () => navigator.clipboard.writeText(currentToken)
+        .then(() => status('Токен скопирован'), (e) => fail('Не удалось скопировать', e));
+      status('Готово к работе');
+      // Разрешение уже выдано раньше: сразу получаем токен
+      if (Notification.permission === 'granted') enableNotifications();
+    }
+
+    start().catch((error) => fail('Ошибка запуска', error));
+  </script>
+</body>
+</html>
