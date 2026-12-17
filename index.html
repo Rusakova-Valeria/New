@@ -43,7 +43,13 @@
   </section>
 
   <section>
-    <h2>3. Полученные сообщения</h2>
+    <h2>3. Запись в базе данных</h2>
+    <p id="saved">Войдите через Google, чтобы прочитать свою запись</p>
+    <button id="reload" hidden>Прочитать ещё раз</button>
+  </section>
+
+  <section>
+    <h2>4. Полученные сообщения</h2>
     <ul id="messages"></ul>
   </section>
 
@@ -51,7 +57,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/12.11.0/firebase-app.js";
     import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.11.0/firebase-auth.js";
-    import { getDatabase, ref, set } from "https://www.gstatic.com/firebasejs/12.11.0/firebase-database.js";
+    import { getDatabase, ref, set, get } from "https://www.gstatic.com/firebasejs/12.11.0/firebase-database.js";
     import { getMessaging, getToken, onMessage, isSupported } from "https://www.gstatic.com/firebasejs/12.11.0/firebase-messaging.js";
 
     const $ = (id) => document.getElementById(id);
@@ -75,9 +81,37 @@
           updatedAt: new Date().toISOString()
         });
         status('Токен получен и сохранён в базе');
+        await readSaved();
       } catch (error) {
         fail('Токен получен, но не сохранён в базе', error);
       }
+    }
+
+    // Читаем из Realtime Database свою запись: fcm_tokens/<uid пользователя>
+    async function readSaved() {
+      $('reload').hidden = !user;
+      if (!user) {
+        $('saved').textContent = 'Войдите через Google, чтобы прочитать свою запись';
+        return;
+      }
+      const uid = user.uid;
+      $('saved').textContent = 'Читаем из базы…';
+      let text;
+      try {
+        const snapshot = await get(ref(database, 'fcm_tokens/' + uid));
+        if (snapshot.exists()) {
+          const { email, token, updatedAt } = snapshot.val();
+          const date = new Date(updatedAt).toLocaleString('ru-RU');
+          text = `${email}, токен ${token.slice(0, 12)}…, сохранён ${date}`;
+        } else {
+          text = 'Записи пока нет. Включите уведомления, чтобы сохранить токен.';
+        }
+      } catch (error) {
+        console.error('Чтение из базы', error);
+        text = `Не удалось прочитать из базы: ${error.code || error.message}`;
+      }
+      // Пока шло чтение, пользователь мог выйти
+      if (user?.uid === uid) $('saved').textContent = text;
     }
 
     async function enableNotifications() {
@@ -132,9 +166,11 @@
         $('user').textContent = user ? `Вы вошли: ${user.email}` : 'Вы не вошли';
         $('login').hidden = !!user;
         $('logout').hidden = !user;
+        readSaved();
         saveToken();
       });
       $('login').disabled = false;
+      $('reload').onclick = readSaved;
       $('login').onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).catch((e) => fail('Ошибка входа', e));
       $('logout').onclick = () => signOut(auth).catch((e) => fail('Ошибка выхода', e));
 
